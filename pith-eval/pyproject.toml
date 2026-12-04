@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pith-eval"
+version = "0.1.0"
+description = "Harbor evaluation adapter and test runner for pith"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "harbor>=0.24.0",
+]
+
+[project.scripts]
+pith-eval = "pith_eval.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pith_eval"]

@@ -1,0 +1,25 @@
+{
+  "name": "pith-tui",
+  "version": "0.2.0",
+  "description": "High-fidelity Pi-TUI terminal presentation layer for pith",
+  "type": "module",
+  "bin": {
+    "pith": "./bin/pith.js",
+    "pith-tui": "./bin/pith.js"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.js",
+    "start": "node bin/pith.js"
+  },
+  "dependencies": {
+    "@earendil-works/pi-tui": "^0.85.1",
+    "chalk": "^5.4.1",
+    "marked": "^15.0.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  }
+}

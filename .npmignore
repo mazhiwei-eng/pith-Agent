@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.venv/
+.pith/
+tests/
+scripts/
+docs/
+.git/
+.github/
+.pi/
+dist/

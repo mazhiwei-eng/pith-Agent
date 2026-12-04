@@ -1,0 +1,65 @@
+# ── 环境变量与本地凭据 / 运行时状态（严禁上传） ──
+.env
+.env.*
+!.env.example
+.pith/
+.pith_core/
+.mcp.json
+
+# ── Python 虚拟环境、缓存与构建产物 ──
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+.pytest_cache/
+.pytest_tmp/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── Node.js / TypeScript 依赖与构建产物 ──
+node_modules/
+dist/
+*.tgz
+*.tsbuildinfo
+packages/
+
+# ── 本地 AI 编程助手 / 私有配置与一次性脚本 ──
+.agents/
+.claude/
+.codex/
+.superpowers/
+.pi/
+.pi-glla/
+.pi-lens.json
+skills-lock.json
+CLAUDE.md
+AGENTS.md
+docs/superpowers/
+docs/archive/
+generate_charts.py
+
+# ── 评测临时日志、缓存与运行锁 ──
+*.log
+*.pid
+*.flag
+jobs/
+pith-eval/jobs/
+pith-eval/results/active_task_locks/
+pith-eval/cache/
+.worktrees/
+.worktrees
+
+# ── 编辑器与操作系统杂项 ──
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
