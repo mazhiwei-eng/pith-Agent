@@ -1,5 +1,5 @@
 # Pith
-
+![alt text](demo.gif)
 <p align="center">
   <strong>极简、透明、高确定性的纯原生 Python Coding Agent 微内核与 Pi-TUI 终端交互套件。</strong>
 </p>
