@@ -9,7 +9,6 @@
   <img src="https://img.shields.io/badge/tests-900%2B%20python%20%7C%2080%20tui-brightgreen?style=flat-square" alt="Tests" />
   <img src="https://img.shields.io/badge/Terminal--Bench%202.1-71%2F89%20(83.53%25%20valid)-0EA5E9?style=flat-square" alt="Terminal-Bench 2.1" />
 </p>
-![alt text](demo.gif)
 
 ## 简介
 
