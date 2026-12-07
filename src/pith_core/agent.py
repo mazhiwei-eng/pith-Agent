@@ -77,7 +77,8 @@ class Agent:
         subagent_dirs: Sequence[str | Path] | None = None,
         extension_dirs: Sequence[str | Path] | None = None,
         plugin_dirs: Sequence[str | Path] | None = None,
-        memory_dir: str | Path | None | Literal[False] = None,
+        memory_dir: MemoryStore | str | Path | None | Literal[False] = None,
+        user_memory_dir: str | Path | None = None,
         task_store: TaskStore | Path | str | None | Literal[False] = None,
         steering_mode: Literal["one-at-a-time", "all"] = "one-at-a-time",
         followup_mode: Literal["one-at-a-time", "all"] = "one-at-a-time",
@@ -123,7 +124,7 @@ class Agent:
             subagent_dirs, extra_dirs=self.plugin_manager.get_subagent_dirs()
         )  # 三态同 skill_dirs
 
-        self.memory_store = self._init_memory_store(memory_dir)  # memory 装配与快照冻结
+        self.memory_store = self._init_memory_store(memory_dir, user_memory_dir)  # memory 装配与快照冻结
         self.task_store = self._init_task_store(task_store)  # 任务看板仓库装配
         self.retry_policy = retry_policy or AutoRetryPolicy()  # 大模型自动重试策略
         self.message_queue = MessageQueue(
@@ -156,21 +157,28 @@ class Agent:
             return TaskStore(Path.cwd())
         return None
 
-    def _init_memory_store(self, memory_dir: str | Path | None | Literal[False]) -> MemoryStore | None:
+    def _init_memory_store(
+        self,
+        memory_dir: MemoryStore | str | Path | None | Literal[False],
+        user_memory_dir: str | Path | None = None,
+    ) -> MemoryStore | None:
         """解析 memory_dir 三态并初始化 MemoryStore：
         False → 显式禁用；
+        MemoryStore 实例 → 直接复用；
         None → 探测 <cwd>/.pith_core/memory（存在才启用）；
-        str | Path → 显式指定目录。
+        str | Path → 显式指定目录（可选搭配 user_memory_dir 隔离全局 USER.md）。
         """
         if isinstance(memory_dir, bool) and not memory_dir:
             return None
+        if isinstance(memory_dir, MemoryStore):
+            return memory_dir
         if memory_dir is not None:
-            store = MemoryStore(memory_dir)
+            store = MemoryStore(memory_dir, user_dir=user_memory_dir)
             store.load_from_disk()
             return store
         default_dir = Path.cwd() / ".pith_core" / "memory"
         if default_dir.exists() and default_dir.is_dir():
-            store = MemoryStore(default_dir)
+            store = MemoryStore(default_dir, user_dir=user_memory_dir)
             store.load_from_disk()
             return store
         return None

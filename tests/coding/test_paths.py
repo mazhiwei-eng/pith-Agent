@@ -155,3 +155,43 @@ def test_project_logs_dir_and_session_log_paths(tmp_path: Path) -> None:
 
     assert log_file == logs_dir / f"{session_id}.debug.log"
     assert events_file == logs_dir / f"{session_id}.events.jsonl"
+
+
+def test_resolve_git_root_and_project_memory_dir(tmp_path: Path) -> None:
+    paths = AgentPaths(home=tmp_path / "agent_home")
+
+    # 1. 普通 Git 仓库：根目录与子目录映射到同一集中托管记忆目录
+    repo_a = tmp_path / "repo_a"
+    (repo_a / ".git").mkdir(parents=True)
+    sub_dir = repo_a / "src" / "pkg"
+    sub_dir.mkdir(parents=True)
+
+    assert paths.resolve_git_root(repo_a) == repo_a.resolve()
+    assert paths.resolve_git_root(sub_dir) == repo_a.resolve()
+
+    mem_root = paths.project_memory_dir(repo_a)
+    mem_sub = paths.project_memory_dir(sub_dir)
+    assert mem_root == mem_sub
+    assert mem_root.parent == paths.memory_dir
+    assert mem_root.exists()
+    assert not (repo_a / ".pith").exists()
+
+    # 2. worktree / submodule 风格 .git 文件同样可识别为仓库根
+    repo_wt = tmp_path / "repo_wt"
+    repo_wt.mkdir()
+    (repo_wt / ".git").write_text("gitdir: ../repo_a/.git/worktrees/wt", encoding="utf-8")
+    wt_nested = repo_wt / "nested"
+    wt_nested.mkdir()
+    assert paths.resolve_git_root(wt_nested) == repo_wt.resolve()
+
+    mem_wt = paths.project_memory_dir(wt_nested)
+    assert mem_wt != mem_root
+    assert mem_wt.parent == paths.memory_dir
+
+    # 3. 非 Git 目录安全回退到 cwd 本身，且按目录隔离
+    non_git = tmp_path / "plain_dir"
+    non_git.mkdir()
+    assert paths.resolve_git_root(non_git) == non_git.resolve()
+    mem_plain = paths.project_memory_dir(non_git)
+    assert mem_plain != mem_root
+    assert mem_plain.parent == paths.memory_dir

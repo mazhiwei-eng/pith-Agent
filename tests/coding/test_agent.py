@@ -224,3 +224,42 @@ async def test_context_budget_explicit_override_wins(tmp_path: Path):
     agent = CodingAgent(workspace=tmp_path, llm=fake_llm, session=session, context_budget=1000)
 
     assert agent.agent.context_manager.budget == 1000
+
+
+async def test_coding_agent_centralized_git_memory_and_cold_start(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    pith_home = tmp_path / "pith_home"
+    monkeypatch.setenv("PITH_HOME", str(pith_home))
+
+    repo_a = tmp_path / "repo_a"
+    (repo_a / ".git").mkdir(parents=True)
+    repo_a_sub = repo_a / "packages" / "core"
+    repo_a_sub.mkdir(parents=True)
+
+    repo_b = tmp_path / "repo_b"
+    (repo_b / ".git").mkdir(parents=True)
+
+    fake_llm = FakeCodingLLM([Response(content="ok", model="fake")])
+    agent_a = CodingAgent(workspace=repo_a, llm=fake_llm, session=Session(path=tmp_path / "sa.jsonl"))
+    agent_a_sub = CodingAgent(workspace=repo_a_sub, llm=fake_llm, session=Session(path=tmp_path / "sa2.jsonl"))
+    agent_b = CodingAgent(workspace=repo_b, llm=fake_llm, session=Session(path=tmp_path / "sb.jsonl"))
+
+    # 1. 空记忆冷启动仍有 System Prompt 引导
+    assert "<MEMORY_CONTEXT>" in agent_a.messages[0].content
+
+    # 2. 同 Git 仓库的根目录与子目录共享同一 MEMORY.md，不同仓库隔离；USER.md 全局共享
+    assert agent_a.memory_store.mem_dir == agent_a_sub.memory_store.mem_dir
+    assert agent_a.memory_store.mem_dir != agent_b.memory_store.mem_dir
+    assert agent_a.memory_store.user_dir == pith_home.resolve() / "memory"
+    assert agent_b.memory_store.user_dir == pith_home.resolve() / "memory"
+
+    agent_a.memory_store.add("memory", "Repo A uses uv")
+    agent_a.memory_store.add("user", "User prefers Chinese")
+
+    assert "Repo A uses uv" in agent_a_sub.memory_store.list("memory")
+    assert "memory is empty" in agent_b.memory_store.list("memory")
+    assert "User prefers Chinese" in agent_b.memory_store.list("user")
+
+    # 3. 彻底零污染工作区
+    assert not (repo_a / ".pith").exists()
+    assert not (repo_a_sub / ".pith").exists()
+    assert not (repo_b / ".pith").exists()

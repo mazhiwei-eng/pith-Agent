@@ -99,6 +99,24 @@ class AgentPaths:
         target.mkdir(parents=True, exist_ok=True)
         return target
 
+    @staticmethod
+    def resolve_git_root(cwd: Path) -> Path:
+        """向上探测 Git 仓库根目录（兼容 .git 目录与 worktree/submodule .git 文件）；非仓库回退 cwd。"""
+        resolved = cwd.resolve()
+        for candidate in (resolved, *resolved.parents):
+            if (candidate / ".git").exists():
+                return candidate
+        return resolved
+
+    def project_memory_dir(self, cwd: Path) -> Path:
+        """按 Git 仓库根目录哈希计算集中托管的项目记忆目录 memory/<slug>-<hash>（零污染工作区）。"""
+        root = self.resolve_git_root(cwd)
+        digest = sha256(str(root).encode("utf-8")).hexdigest()[:6]
+        slug = self._slugify_path(root)
+        target = self.memory_dir / f"{slug}-{digest}"
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+
     def session_log_path(self, cwd: Path, session_id: str) -> Path:
         """获取指定会话的可读调试日志文件路径 (<session-id>.debug.log)。"""
         return self.project_logs_dir(cwd) / f"{session_id}.debug.log"

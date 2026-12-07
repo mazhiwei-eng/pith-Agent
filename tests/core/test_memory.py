@@ -64,7 +64,11 @@ def test_memory_store_empty_or_missing_directory():
 
         assert store.format_for_system_prompt("memory") is None
         assert store.format_for_system_prompt("user") is None
-        assert store.format_all_for_system_prompt() is None
+        cold_prompt = store.format_all_for_system_prompt()
+        assert cold_prompt is not None
+        assert "<MEMORY_CONTEXT>" in cold_prompt
+        assert "`memory`" in cold_prompt
+        assert "</MEMORY_CONTEXT>" in cold_prompt
 
         # 写入时自动创建父目录
         res = store.add("memory", "New fact")
@@ -242,10 +246,21 @@ async def test_make_memory_tool_schema_and_execution():
         assert res_rep_fallback.ok is True
         assert "Replaced in user" in str(res_rep_fallback.data)
 
-        # 4. 测试 execute remove
+        # 4. 测试 execute list 读取最新条目（不影响冻结快照）
+        res_list = await tool.execute({"target": "user", "action": "list"})
+        assert res_list.ok is True
+        assert "User likes ultra-concise code" in str(res_list.data)
+        assert store.format_for_system_prompt("user") is None
+
+        # 5. 测试 execute remove
         res_rem = await tool.execute({"target": "user", "action": "remove", "old_text": "ultra-concise"})
         assert res_rem.ok is True
         assert "Removed from user" in str(res_rem.data)
+
+        # 6. 删除后再次 list 应反映空状态
+        res_list_empty = await tool.execute({"target": "user", "action": "list"})
+        assert res_list_empty.ok is True
+        assert "user is empty" in str(res_list_empty.data)
 
 
 @pytest.mark.anyio
@@ -422,3 +437,100 @@ async def test_agent_cross_session_memory_e2e():
         assert "User prefers async code" in agent_b.messages[0].content
         res = await agent_b.run("What coding style do I prefer?")
         assert res is not None and "async" in res
+
+
+def test_memory_store_list_reads_latest_disk_without_mutating_snapshot():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        mem_dir = Path(tmpdir)
+        (mem_dir / "MEMORY.md").write_text("Initial fact", encoding="utf-8-sig")
+
+        store = MemoryStore(mem_dir=mem_dir)
+        store.load_from_disk()
+        assert store.format_for_system_prompt("memory") == "Initial fact"
+
+        # 模拟另一会话外部更新磁盘
+        (mem_dir / "MEMORY.md").write_text("Initial fact\n§\nExternal fact", encoding="utf-8-sig")
+
+        listed = store.list("memory")
+        assert "Initial fact" in listed
+        assert "External fact" in listed
+        assert "2 entries" in listed
+        # 冻结快照保持不变，保护 KV-Cache
+        assert store.format_for_system_prompt("memory") == "Initial fact"
+        assert "Invalid target" in store.list("invalid")
+
+
+def test_memory_store_filelock_prevents_lost_updates_across_instances():
+    from concurrent.futures import ThreadPoolExecutor
+    from filelock import FileLock, Timeout
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        mem_dir = Path(tmpdir)
+        store_a = MemoryStore(mem_dir=mem_dir)
+        store_b = MemoryStore(mem_dir=mem_dir)
+        store_a.load_from_disk()
+        store_b.load_from_disk()
+
+        # Store A 写入后，Store B 未重载快照直接写入，必须保留 A 的写入且不破坏自身快照
+        assert "Added to memory" in store_a.add("memory", "Fact from session A")
+        assert "Added to memory" in store_b.add("memory", "Fact from session B")
+        assert store_b.format_for_system_prompt("memory") is None
+
+        disk = (mem_dir / "MEMORY.md").read_text(encoding="utf-8-sig")
+        assert "Fact from session A" in disk
+        assert "Fact from session B" in disk
+
+        # 并发多线程写入均不丢条目
+        def worker(i: int) -> str:
+            s = MemoryStore(mem_dir=mem_dir)
+            return s.add("memory", f"Concurrent fact {i}")
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(worker, range(8)))
+        assert all("Added to memory" in r for r in results)
+
+        latest = store_a.list("memory")
+        for i in range(8):
+            assert f"Concurrent fact {i}" in latest
+
+        # 外部持有锁时，短超时应触发 Timeout
+        fast_store = MemoryStore(mem_dir=mem_dir, lock_timeout=0.05)
+        with FileLock(str(mem_dir / "MEMORY.md.lock")):
+            with pytest.raises(Timeout):
+                fast_store.add("memory", "Blocked write")
+
+
+def test_memory_store_split_user_dir_and_repo_memory_dir():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir)
+        global_dir = root / "global_memory"
+        repo_a_dir = root / "global_memory" / "repo-a-111111"
+        repo_b_dir = root / "global_memory" / "repo-b-222222"
+
+        store_a = MemoryStore(mem_dir=repo_a_dir, user_dir=global_dir)
+        store_b = MemoryStore(mem_dir=repo_b_dir, user_dir=global_dir)
+        store_a.load_from_disk()
+        store_b.load_from_disk()
+
+        store_a.add("memory", "Repo A architecture")
+        store_a.add("user", "User prefers terse replies")
+
+        # Repo B 不应看到 Repo A 的 MEMORY.md，但共享全局 USER.md
+        assert "memory is empty" in store_b.list("memory")
+        assert "User prefers terse replies" in store_b.list("user")
+        assert (repo_a_dir / "MEMORY.md").exists()
+        assert (global_dir / "USER.md").exists()
+        assert not (repo_a_dir / "USER.md").exists()
+
+
+@pytest.mark.anyio
+async def test_agent_cold_start_empty_memory_injects_guidance():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        mem_dir = Path(tmpdir) / "empty_mem"
+        session = Session(path=Path(tmpdir) / "session.jsonl")
+        llm = FakeMemoryLLM([Response(content="ok", model="test")])
+
+        agent = Agent(llm=llm, tools=[], session=session, memory_dir=mem_dir)
+        assert agent.messages[0].role == "system"
+        assert "<MEMORY_CONTEXT>" in agent.messages[0].content
+        assert "`memory`" in agent.messages[0].content

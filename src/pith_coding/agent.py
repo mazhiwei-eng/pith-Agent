@@ -92,13 +92,9 @@ class CodingAgent:
             resolve_model_context_window(getattr(getattr(llm, "config", None), "model", None) or ""),
         )
         if "memory_dir" not in kw:
-            proj_mem = self.workspace / ".pith" / "memory"
-            if proj_mem.is_dir():
-                kw["memory_dir"] = proj_mem
-            else:
-                paths = AgentPaths()
-                paths.memory_dir.mkdir(parents=True, exist_ok=True)
-                kw["memory_dir"] = paths.memory_dir
+            paths = AgentPaths()
+            kw["memory_dir"] = paths.project_memory_dir(self.workspace)
+            kw.setdefault("user_memory_dir", paths.memory_dir)
 
         self.agent = Agent(
             llm=llm,
