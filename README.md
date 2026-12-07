@@ -10,6 +10,8 @@
   <img src="https://img.shields.io/badge/Terminal--Bench%202.1-71%2F89%20(83.53%25%20valid)-0EA5E9?style=flat-square" alt="Terminal-Bench 2.1" />
 </p>
 
+![alt text](demo.gif)
+
 ## 简介
 
 **Pith**（意为“核心、精髓”）是一个驻留在终端中的编程智能体（Coding Agent）与可扩展 Agent 运行时框架。
